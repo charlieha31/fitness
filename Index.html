@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>My Fitness Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #fafafa; color: #111; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --color-text-primary: #111;
+      --color-text-secondary: #666;
+      --color-text-tertiary: #999;
+      --color-background-primary: #fff;
+      --color-background-secondary: #f3f4f6;
+      --color-border-tertiary: #e5e7eb;
+      --color-border-secondary: #d1d5db;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script type="text/babel">
+const { useState, useEffect } = React;
+const STORAGE_KEY = "fitness_tracker_v5";
+
+const WARMUP = [
+  { id: "w1", name: "Light bike or treadmill walk", duration: "5 min", how: "Easy pace, just enough to raise your heart rate. Very easy — this is not zone 2." },
+  { id: "w2", name: "Leg swings", duration: "10 each leg", how: "Hold a wall for balance. Swing one leg forward/back then side to side. Loosens hips and hamstrings." },
+  { id: "w3", name: "Hip circles", duration: "10 each direction", how: "Hands on hips, feet shoulder-width. Draw big slow circles with your hips. Warms up the hip joints." },
+  { id: "w4", name: "Arm circles & shoulder rolls", duration: "10 each", how: "Big slow arm circles forward then backward, then shoulder rolls. Wakes up shoulders before pressing." },
+  { id: "w5", name: "Bodyweight squats", duration: "10 slow reps", how: "Feet shoulder-width. Lower slowly (3 sec), pause at bottom, stand back up. Primes quads, glutes, knees." },
+  { id: "w6", name: "Glute bridges", duration: "10 reps", how: "Lie on back, knees bent. Drive hips up squeezing glutes, hold 1 sec, lower slowly. Activates glutes." },
+];
+
+const COOLDOWN = [
+  { id: "c1", name: "Hip flexor stretch", duration: "30–45 sec each side", how: "Kneel on one knee, other foot forward. Shift weight forward until you feel a stretch at the front of your back hip. Keep torso upright." },
+  { id: "c2", name: "Hamstring stretch", duration: "30–45 sec each side", how: "Sit on floor, one leg extended. Reach towards your toes, back as straight as possible. Feel the stretch along the back of your thigh." },
+  { id: "c3", name: "Glute stretch (figure four)", duration: "30–45 sec each side", how: "Lie on back. Cross one ankle over opposite knee. Pull uncrossed leg towards chest until you feel a deep glute stretch." },
+  { id: "c4", name: "Chest opener", duration: "30 sec", how: "Clasp hands behind back. Squeeze shoulder blades together and lift arms slightly. Opens the chest after pressing movements." },
+  { id: "c5", name: "Lat & side stretch", duration: "30 sec each side", how: "Stand tall, raise one arm overhead and lean gently to opposite side. Feel stretch along your side and under your arm." },
+  { id: "c6", name: "Child's pose", duration: "45–60 sec", how: "Kneel, sit back on heels, reach arms forward on the ground. Let your whole back relax and decompress. Perfect way to end every session." },
+];
+
+const WORKOUTS = [
+  [
+    { id: "leg_press", name: "Leg Press (machine)", sets: 3, reps: "12–15", baseWeight: 30, muscles: "Quads, Glutes", how: "Feet shoulder-width on platform. Lower until knees at 90°, press back up. Back flat against seat." },
+    { id: "glute_kickback", name: "Cable Glute Kickback", sets: 3, reps: "12 each leg", baseWeight: 10, muscles: "Glutes", how: "Ankle strap on low cable. Kick leg back and up squeezing glute at top. All reps one side, then switch." },
+    { id: "chest_press_m", name: "Chest Press (machine)", sets: 3, reps: "10–12", baseWeight: 15, muscles: "Chest, Shoulders, Triceps", how: "Handles at chest height. Push straight forward until arms extend. Return slowly." },
+    { id: "lat_pd", name: "Lat Pulldown (machine)", sets: 3, reps: "10–12", baseWeight: 25, muscles: "Back, Biceps", how: "Grip wider than shoulder-width. Pull to upper chest, squeeze shoulder blades. Rise slowly." },
+    { id: "hip_abduct", name: "Hip Abductor (machine)", sets: 3, reps: "15", baseWeight: 20, muscles: "Glutes, Outer Thighs", how: "Legs together against pads. Push outward as wide as possible, squeeze glutes. Return slowly." },
+    { id: "core_crunch", name: "Ab Crunch (machine)", sets: 3, reps: "15", baseWeight: 15, muscles: "Core", how: "Crunch forward contracting abs, not pulling with arms. Return slowly." },
+  ],
+  [
+    { id: "squat_smith", name: "Smith Machine Squat", sets: 3, reps: "10–12", baseWeight: 20, muscles: "Quads, Glutes, Hamstrings", how: "Feet slightly forward. Lower until thighs parallel. Drive through heels to stand." },
+    { id: "hamstring_curl", name: "Seated Hamstring Curl", sets: 3, reps: "12–15", baseWeight: 20, muscles: "Hamstrings", how: "Curl heels down as far as possible. Squeeze at bottom, return slowly. Don't lift hips." },
+    { id: "row_machine", name: "Seated Row (machine)", sets: 3, reps: "10–12", baseWeight: 20, muscles: "Back, Biceps", how: "Pull handle to waist, squeezing shoulder blades. Return slowly." },
+    { id: "shoulder_press_m", name: "Shoulder Press (machine)", sets: 3, reps: "10–12", baseWeight: 10, muscles: "Shoulders, Triceps", how: "Press straight up until arms extend but don't lock. Lower slowly." },
+    { id: "hip_thrust_db", name: "Dumbbell Hip Thrust", sets: 3, reps: "12–15", baseWeight: 10, muscles: "Glutes, Hamstrings", how: "Upper back on bench, dumbbell on hips. Drive hips up squeezing glutes. Hold 1 sec, lower slowly." },
+    { id: "tricep_push", name: "Tricep Pushdown (cable)", sets: 3, reps: "12–15", baseWeight: 8, muscles: "Triceps", how: "Elbows tucked at sides. Push down fully extending arms. Return slowly." },
+  ],
+  [
+    { id: "rdl_db", name: "Dumbbell Romanian Deadlift", sets: 3, reps: "10–12", baseWeight: 8, muscles: "Hamstrings, Glutes", how: "Hinge at hips, lower weights along legs until hamstring stretch. Drive hips forward to stand. Back flat." },
+    { id: "inner_thigh", name: "Hip Adductor (machine)", sets: 3, reps: "15", baseWeight: 20, muscles: "Inner Thighs", how: "Legs spread on pads. Squeeze together as far as possible. Return slowly." },
+    { id: "incline_db", name: "Incline Dumbbell Press", sets: 3, reps: "10–12", baseWeight: 6, muscles: "Upper Chest, Shoulders", how: "Bench at 30-45 degrees. Press up and slightly inward, squeeze chest at top. Lower slowly." },
+    { id: "cable_row2", name: "Single-Arm Cable Row", sets: 3, reps: "12 each side", baseWeight: 10, muscles: "Back, Core", how: "Pull handle to your side, slight torso rotation. All reps one side, then switch." },
+    { id: "glute_machine", name: "Glute Kickback Machine", sets: 3, reps: "12–15", baseWeight: 15, muscles: "Glutes", how: "Press leg back and up in a controlled arc. Squeeze glute hard at top." },
+    { id: "plank", name: "Plank Hold", sets: 3, reps: "30–45 sec", baseWeight: 0, muscles: "Core", how: "Forearms on floor, straight line head to heels. Brace core. Don't let hips sag." },
+  ],
+];
+
+const ZONE2 = [
+  { id: "bike", name: "Stationary bike", icon: "🚲", duration: "30–45 min", tip: "Easiest for holding steady zone 2. Set resistance so you're working but can talk." },
+  { id: "treadmill", name: "Treadmill incline walk", icon: "🚶", duration: "30–40 min", tip: "Incline 5–8%, walk at 5–6 km/h. Gets heart rate up without running." },
+  { id: "elliptical", name: "Elliptical", icon: "⭕", duration: "30–45 min", tip: "Low impact, great for beginners. Moderate resistance, let your legs do the work." },
+  { id: "rower", name: "Rowing machine", icon: "🚣", duration: "20–30 min", tip: "Full body zone 2. Legs first, then lean back, then pull arms." },
+  { id: "walk", name: "Outdoor brisk walk", icon: "🌳", duration: "40–60 min", tip: "Free, fresh air, counts perfectly. Fast enough to be slightly breathless but still chat." },
+];
+
+function load() { try { const r = localStorage.getItem(STORAGE_KEY); return r ? JSON.parse(r) : null; } catch { return null; } }
+function save(d) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch {} }
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+function weekStr() {
+  const d = new Date(), day = d.getDay();
+  const mon = new Date(d); mon.setDate(d.getDate() - (day === 0 ? 6 : day - 1));
+  return mon.toISOString().slice(0, 10);
+}
+function wRec(ex, totalGym, logged) {
+  const w = logged && logged[ex.id];
+  if (w > 0) return w + (totalGym > 0 && totalGym % 6 === 0 ? 2.5 : 0);
+  return ex.baseWeight;
+}
+
+const P = { purple:"#a855f7", purpleBg:"#f3e8ff", purpleDk:"#7e22ce", orange:"#f97316", orangeBg:"#fff7ed", orangeDk:"#c2410c", teal:"#06b6d4", tealBg:"#cffafe", tealDk:"#0e7490", slate:"#94a3b8" };
+
+function App() {
+  const [data, setData] = useState(() => load() || { totalGym:0, totalZone2:0, streak:0, lastDate:null, loggedWeights:{}, weeklyLog:{}, currentWeek:weekStr() });
+  const [tab, setTab] = useState("today");
+  const [mode, setMode] = useState(null);
+  const [gymPhase, setGymPhase] = useState("warmup");
+  const [gymDone, setGymDone] = useState(false);
+  const [z2Done, setZ2Done] = useState(false);
+  const [cW, setCW] = useState({});
+  const [cE, setCE] = useState({});
+  const [cC, setCC] = useState({});
+  const [wts, setWts] = useState({});
+  const [exp, setExp] = useState(null);
+  const [cardio, setCardio] = useState(null);
+  const [age, setAge] = useState("");
+  const [tip, setTip] = useState("");
+  const [loadingTip, setLoadingTip] = useState(false);
+
+  useEffect(() => { save(data); }, [data]);
+
+  const wk = weekStr(), today = todayStr();
+  const wLog = data.currentWeek === wk ? (data.weeklyLog || {}) : {};
+  const gymWk = Object.values(wLog).filter(v => v && v.gym).length;
+  const z2Wk = Object.values(wLog).filter(v => v && v.zone2).length;
+  const wIdx = data.totalGym % 3;
+  const exs = WORKOUTS[wIdx];
+  const hr = age && !isNaN(+age) ? `${Math.round((220-+age)*0.6)}–${Math.round((220-+age)*0.7)} bpm` : null;
+
+  function patch(obj) {
+    setData(prev => {
+      const wk2 = weekStr();
+      const base = prev.currentWeek === wk2 ? prev : {...prev, currentWeek:wk2, weeklyLog:{}};
+      const next = {...base, ...obj};
+      save(next); return next;
+    });
+  }
+
+  function dayPatch(gym, z2) {
+    const wk2 = weekStr();
+    const prev = data.currentWeek === wk2 ? (data.weeklyLog||{}) : {};
+    const entry = {...(prev[today]||{}), ...(gym?{gym:true}:{}), ...(z2?{zone2:true}:{})};
+    const yest = new Date(Date.now()-86400000).toISOString().slice(0,10);
+    const streak = data.lastDate===today ? data.streak : (data.lastDate===yest ? data.streak+1 : 1);
+    return {weeklyLog:{...prev,[today]:entry}, currentWeek:wk2, lastDate:today, streak};
+  }
+
+  async function fetchTip(type) {
+    setLoadingTip(true); setTip("");
+    const prompts = {
+      gym: `Warm coach for a beginner woman, ${data.totalGym+1} gym sessions in. Machine-based full-body. She warms up and cools down. ONE practical tip (2-3 sentences). No bullets.`,
+      zone2: `Warm coach for a woman building fitness. She just did zone 2 cardio, cardiovascular health is a key goal. ONE tip on zone 2 progress (2-3 sentences). No bullets.`,
+      both: `Warm coach for a beginner woman. She did full-body gym AND zone 2 cardio today. ONE motivating tip (2-3 sentences). No bullets.`,
+    };
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({model:"claude-sonnet-4-20250514", max_tokens:1000, messages:[{role:"user",content:prompts[type]}]})
+      });
+      const d = await res.json();
+      setTip((d.content||[]).find(b=>b.type==="text")?.text || "Great work today!");
+    } catch { setTip("Brilliant effort — every session is building a fitter, stronger you!"); }
+    setLoadingTip(false);
+  }
+
+  function finishGym() {
+    const nw = {...data.loggedWeights};
+    exs.forEach(ex => { const w = parseFloat(wts[ex.id]); if(!isNaN(w)&&w>0) nw[ex.id]=w; });
+    patch({totalGym:data.totalGym+1, loggedWeights:nw, ...dayPatch(true,false)});
+    setGymDone(true); setGymPhase("cooldown");
+  }
+
+  function finishCooldown() {
+    setGymPhase("done");
+    if(mode!=="both"||z2Done) fetchTip(mode==="both"?"both":"gym");
+  }
+
+  function finishZ2() {
+    patch({totalZone2:data.totalZone2+1, ...dayPatch(false,true)});
+    setZ2Done(true);
+    fetchTip(gymDone?"both":"zone2");
+  }
+
+  function reset() {
+    setMode(null); setGymPhase("warmup"); setGymDone(false); setZ2Done(false);
+    setCW({}); setCE({}); setCC({}); setWts({}); setExp(null); setCardio(null); setTip("");
+  }
+
+  const btn = (bg) => ({width:"100%",padding:13,borderRadius:12,border:"none",background:bg,color:"#fff",fontSize:15,fontWeight:500,cursor:"pointer",marginTop:10});
+  const allDone = (mode==="gym"&&gymPhase==="done")||(mode==="zone2"&&z2Done)||(mode==="both"&&gymPhase==="done"&&z2Done);
+
+  function Item({item, checked, onCheck, col, wrec, wval, onW}) {
+    const isExp = exp===item.id;
+    return (
+      <div style={{border:"0.5px solid #e5e7eb",borderRadius:14,marginBottom:8,overflow:"hidden",background:"#fff"}}>
+        <div style={{display:"flex",alignItems:"center",gap:10,padding:"12px 14px",cursor:"pointer"}} onClick={()=>setExp(isExp?null:item.id)}>
+          <div onClick={e=>{e.stopPropagation();onCheck();}}
+            style={{width:22,height:22,borderRadius:"50%",border:checked?"none":`1.5px solid ${col}`,background:checked?col:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,cursor:"pointer"}}>
+            {checked && <span style={{fontSize:12,color:"#fff",fontWeight:700}}>✓</span>}
+          </div>
+          <div style={{flex:1}}>
+            <div style={{fontSize:14,fontWeight:500}}>{item.name}</div>
+            <div style={{fontSize:12,color:"#666"}}>{item.duration||`${item.sets} sets · ${item.reps} · ${item.muscles}`}</div>
+          </div>
+          <span style={{fontSize:11,color:"#999"}}>{isExp?"▲":"▼"}</span>
+        </div>
+        {isExp && (
+          <div style={{padding:"0 14px 14px",borderTop:"0.5px solid #e5e7eb"}}>
+            <p style={{fontSize:13,color:"#666",lineHeight:1.65,margin:"10px 0"}}>{item.how}</p>
+            {wrec!==undefined && item.baseWeight>0 && (
+              <div style={{display:"flex",alignItems:"center",gap:8,marginTop:8}}>
+                <span style={{fontSize:13,color:"#666",minWidth:90}}>Weight (kg)</span>
+                <input type="number" value={wval||""} placeholder={wrec} onChange={e=>onW(e.target.value)}
+                  style={{width:70,padding:"5px 8px",fontSize:14,borderRadius:8,border:"0.5px solid #d1d5db",background:"#f3f4f6",textAlign:"center"}} />
+                <span style={{fontSize:12,color:P.purpleDk,background:P.purpleBg,padding:"2px 8px",borderRadius:8}}>Rec: {wrec}kg</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function GymSec() {
+    const pi = ["warmup","workout","cooldown","done"].indexOf(gymPhase);
+    return (
+      <>
+        <div style={{display:"flex",gap:4,marginBottom:16}}>
+          {["Warm up","Workout","Cool down"].map((label,i)=>(
+            <div key={i} style={{flex:1,textAlign:"center"}}>
+              <div style={{height:4,borderRadius:4,background:pi>i?P.purple:pi===i?"#c084fc":"#f3f4f6",marginBottom:4}}/>
+              <span style={{fontSize:10,color:pi>=i?P.purple:"#999"}}>{label}</span>
+            </div>
+          ))}
+        </div>
+        {gymPhase==="warmup"&&<>
+          <div style={{background:P.purpleBg,borderRadius:12,padding:"10px 14px",marginBottom:12}}>
+            <span style={{fontSize:14,fontWeight:500,color:P.purpleDk}}>🔥 Warm up — 5–8 minutes</span>
+          </div>
+          {WARMUP.map(item=><Item key={item.id} item={item} checked={!!cW[item.id]} onCheck={()=>setCW(p=>({...p,[item.id]:!p[item.id]}))} col={P.purple}/>)}
+          <button style={btn(P.purple)} onClick={()=>setGymPhase("workout")}>Warm up done → Start workout</button>
+        </>}
+        {gymPhase==="workout"&&<>
+          <div style={{background:P.purpleBg,borderRadius:12,padding:"10px 14px",marginBottom:12}}>
+            <span style={{fontSize:14,fontWeight:500,color:P.purpleDk}}>🏋️ Workout {["A","B","C"][wIdx]} — Full body</span>
+          </div>
+          {exs.map(ex=><Item key={ex.id} item={ex} checked={!!cE[ex.id]} onCheck={()=>setCE(p=>({...p,[ex.id]:!p[ex.id]}))} col={P.purple}
+            wrec={wRec(ex,data.totalGym,data.loggedWeights)} wval={wts[ex.id]} onW={v=>setWts(p=>({...p,[ex.id]:v}))}/>)}
+          <button style={btn(P.purple)} onClick={finishGym}>Workout done → Cool down</button>
+        </>}
+        {gymPhase==="cooldown"&&<>
+          <div style={{background:P.tealBg,borderRadius:12,padding:"10px 14px",marginBottom:12}}>
+            <span style={{fontSize:14,fontWeight:500,color:P.tealDk}}>🧘 Cool down & stretch</span>
+          </div>
+          {COOLDOWN.map(item=><Item key={item.id} item={item} checked={!!cC[item.id]} onCheck={()=>setCC(p=>({...p,[item.id]:!p[item.id]}))} col={P.teal}/>)}
+          <button style={btn(P.teal)} onClick={finishCooldown}>All done ✓</button>
+        </>}
+        {gymPhase==="done"&&(
+          <div style={{textAlign:"center",padding:"8px 0 16px"}}>
+            <div style={{fontSize:32,marginBottom:8}}>🎉</div>
+            <p style={{fontSize:16,fontWeight:500,marginBottom:4}}>Gym session complete!</p>
+            <p style={{fontSize:13,color:"#666"}}>Warm up · Workout · Cool down ✓</p>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  function Z2Sec() {
+    return <>
+      <div style={{background:P.orangeBg,borderRadius:12,padding:"10px 14px",marginBottom:12}}>
+        <span style={{fontSize:14,fontWeight:500,color:P.orangeDk}}>❤️ Zone 2 — 30–45 min steady effort</span>
+      </div>
+      <div style={{background:P.orangeBg,borderRadius:12,padding:"10px 14px",marginBottom:12}}>
+        <p style={{fontSize:13,fontWeight:500,color:P.orangeDk,marginBottom:4}}>Are you in zone 2?</p>
+        <p style={{fontSize:12,color:"#7c2d12",marginBottom:8,lineHeight:1.5}}>Full sentences but can't sing · Effort 4–5/10 · Could go 40+ min</p>
+        <div style={{display:"flex",alignItems:"center",gap:8}}>
+          <input type="number" placeholder="Your age" value={age} onChange={e=>setAge(e.target.value)}
+            style={{width:80,padding:"4px 8px",fontSize:13,borderRadius:8,border:`0.5px solid ${P.orange}`,background:P.orangeBg,color:"#7c2d12",textAlign:"center"}}/>
+          {hr&&<span style={{fontSize:13,background:"#fef3c7",color:"#92400e",padding:"3px 10px",borderRadius:20,fontWeight:500}}>🎯 {hr}</span>}
+        </div>
+      </div>
+      {ZONE2.map(opt=>(
+        <div key={opt.id} onClick={()=>setCardio(cardio===opt.id?null:opt.id)}
+          style={{border:cardio===opt.id?`2px solid ${P.orange}`:"0.5px solid #e5e7eb",borderRadius:14,padding:"12px 14px",marginBottom:8,cursor:"pointer",background:cardio===opt.id?P.orangeBg:"#fff"}}>
+          <div style={{display:"flex",alignItems:"center",gap:10}}>
+            <span style={{fontSize:18}}>{opt.icon}</span>
+            <div style={{flex:1}}>
+              <div style={{fontSize:14,fontWeight:500}}>{opt.name}</div>
+              <div style={{fontSize:12,color:"#666"}}>{opt.duration}</div>
+            </div>
+            <span style={{fontSize:11,color:"#999"}}>{cardio===opt.id?"▲":"▼"}</span>
+          </div>
+          {cardio===opt.id&&<p style={{fontSize:13,color:"#7c2d12",marginTop:8,lineHeight:1.6}}>{opt.tip}</p>}
+        </div>
+      ))}
+      {!z2Done
+        ?<button style={btn(P.orange)} onClick={finishZ2}>Zone 2 done ✓</button>
+        :<p style={{textAlign:"center",fontSize:14,color:P.orangeDk,fontWeight:500,padding:"10px 0"}}>❤️ Zone 2 complete!</p>}
+    </>;
+  }
+
+  const dayNames = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+  return (
+    <div style={{fontFamily:"var(--font-sans)",padding:16,maxWidth:500,margin:"0 auto",minHeight:"100vh"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+        <p style={{fontSize:20,fontWeight:500,margin:0}}>My fitness tracker</p>
+        <span style={{fontSize:12,background:P.purpleBg,color:P.purpleDk,padding:"3px 10px",borderRadius:20,fontWeight:500}}>🔥 {data.streak} streak</span>
+      </div>
+
+      <div style={{display:"flex",gap:6,marginBottom:20,background:"#f3f4f6",borderRadius:12,padding:4}}>
+        {[["today","Today"],["log","Log"],["progress","Progress"]].map(([id,label])=>(
+          <button key={id} onClick={()=>setTab(id)}
+            style={{flex:1,padding:8,borderRadius:10,border:"none",fontSize:13,fontWeight:tab===id?500:400,cursor:"pointer",background:tab===id?"#fff":"transparent",color:tab===id?"#111":"#666"}}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab==="today"&&<>
+        {!mode?<>
+          <p style={{fontSize:18,fontWeight:500,marginBottom:4}}>What's the plan today?</p>
+          <p style={{fontSize:13,color:"#666",marginBottom:16}}>No fixed schedule — log what you do.</p>
+          <div style={{display:"flex",gap:10,marginBottom:10}}>
+            {[
+              {m:"gym",icon:"🏋️",label:"Gym only",sub:"Warm up · workout · stretch",col:P.purple},
+              {m:"zone2",icon:"❤️",label:"Zone 2 only",sub:"30–45 min cardio",col:P.orange},
+              {m:"both",icon:"⚡",label:"Both!",sub:"Gym + Z2 cardio",col:"#059669"},
+            ].map(o=>(
+              <button key={o.m} onClick={()=>setMode(o.m)}
+                style={{flex:1,padding:"14px 8px",borderRadius:14,border:"0.5px solid #e5e7eb",background:"#fff",cursor:"pointer",textAlign:"center"}}>
+                <div style={{fontSize:22,marginBottom:4}}>{o.icon}</div>
+                <div style={{fontSize:13,fontWeight:500,color:o.col}}>{o.label}</div>
+                <div style={{fontSize:11,color:"#999",marginTop:2}}>{o.sub}</div>
+              </button>
+            ))}
+          </div>
+          <button style={btn(P.slate)} onClick={()=>patch({...dayPatch(false,false)})}>Rest day</button>
+        </>:<>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16}}>
+            <button onClick={reset} style={{background:"none",border:"none",cursor:"pointer",fontSize:14,color:"#666"}}>← Change</button>
+            <span style={{fontSize:14,fontWeight:500}}>{mode==="gym"?"Full body workout":mode==="zone2"?"Zone 2 cardio":"Gym + Zone 2"}</span>
+          </div>
+          {(mode==="gym"||mode==="both")&&<GymSec/>}
+          {(mode==="zone2"||(mode==="both"&&gymPhase==="done"))&&<div style={{marginTop:mode==="both"?20:0}}><Z2Sec/></div>}
+          {allDone&&(
+            <div style={{background:"linear-gradient(135deg,#f3e8ff,#fff7ed)",borderRadius:14,padding:"14px 16px",marginTop:16,fontSize:14,color:"#374151",lineHeight:1.7}}>
+              {loadingTip?<span style={{color:"#666"}}>Getting your coaching tip...</span>:tip}
+            </div>
+          )}
+        </>}
+      </>}
+
+      {tab==="log"&&<>
+        <p style={{fontSize:18,fontWeight:500,marginBottom:16}}>Activity log</p>
+        {Array.from({length:14},(_,i)=>{const d=new Date();d.setDate(d.getDate()-(13-i));return d.toISOString().slice(0,10);}).map(dateStr=>{
+          const entry=wLog[dateStr];
+          const d=new Date(dateStr+"T12:00:00");
+          const isToday=dateStr===today;
+          return(
+            <div key={dateStr} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 12px",borderRadius:12,marginBottom:4,background:isToday?"#f3f4f6":"transparent"}}>
+              <div style={{width:36,textAlign:"center"}}>
+                <div style={{fontSize:11,color:"#999"}}>{dayNames[d.getDay()]}</div>
+                <div style={{fontSize:15,fontWeight:500}}>{d.getDate()}</div>
+              </div>
+              <div style={{flex:1,display:"flex",gap:6,flexWrap:"wrap"}}>
+                {!entry&&<span style={{fontSize:12,color:"#999"}}>—</span>}
+                {entry&&entry.gym&&<span style={{fontSize:12,background:P.purpleBg,color:P.purpleDk,padding:"2px 10px",borderRadius:20,fontWeight:500}}>🏋️ Gym</span>}
+                {entry&&entry.zone2&&<span style={{fontSize:12,background:P.orangeBg,color:P.orangeDk,padding:"2px 10px",borderRadius:20,fontWeight:500}}>❤️ Zone 2</span>}
+                {entry&&!entry.gym&&!entry.zone2&&<span style={{fontSize:12,background:"#f1f5f9",color:"#475569",padding:"2px 10px",borderRadius:20}}>Rest</span>}
+              </div>
+              {isToday&&<span style={{fontSize:11,color:"#999"}}>today</span>}
+            </div>
+          );
+        })}
+      </>}
+
+      {tab==="progress"&&<>
+        <p style={{fontSize:18,fontWeight:500,marginBottom:16}}>Progress</p>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:18}}>
+          {[
+            {v:data.streak,label:"streak",bg:P.purpleBg,col:P.purpleDk},
+            {v:data.totalZone2,label:"zone 2",bg:P.orangeBg,col:P.orangeDk},
+            {v:data.totalGym,label:"gym",bg:"#fce7f3",col:"#9d174d"},
+            {v:data.totalGym+data.totalZone2,label:"total",bg:"#f0fdf4",col:"#166534"},
+          ].map(m=>(
+            <div key={m.label} style={{background:m.bg,borderRadius:12,padding:"10px 6px",textAlign:"center"}}>
+              <span style={{fontSize:22,fontWeight:500,color:m.col,display:"block"}}>{m.v}</span>
+              <span style={{fontSize:11,color:"#666"}}>{m.label}</span>
+            </div>
+          ))}
+        </div>
+        <p style={{fontSize:13,fontWeight:500,color:"#666",marginBottom:10}}>This week's targets</p>
+        {[
+          {label:"Gym sessions",done:gymWk,target:3,col:P.purple},
+          {label:"Zone 2 sessions",done:z2Wk,target:3,col:P.orange},
+        ].map(item=>(
+          <div key={item.label} style={{marginBottom:14}}>
+            <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
+              <span style={{fontSize:13}}>{item.label}</span>
+              <span style={{fontSize:13,fontWeight:500,color:item.col}}>{item.done}/{item.target}</span>
+            </div>
+            <div style={{height:8,background:"#f3f4f6",borderRadius:8,overflow:"hidden"}}>
+              <div style={{height:"100%",width:`${Math.min(item.done/item.target,1)*100}%`,background:item.col,borderRadius:8}}/>
+            </div>
+          </div>
+        ))}
+        <p style={{fontSize:13,fontWeight:500,color:"#666",margin:"16px 0 8px"}}>Next workout</p>
+        {WORKOUTS.map((w,i)=>(
+          <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderRadius:12,marginBottom:6,border:i===wIdx?`1.5px solid ${P.purple}`:"0.5px solid #e5e7eb",background:i===wIdx?P.purpleBg:"#fff"}}>
+            <span style={{fontSize:13,fontWeight:500,color:i===wIdx?P.purpleDk:"#666",width:80}}>Workout {["A","B","C"][i]}</span>
+            <span style={{fontSize:12,color:i===wIdx?P.purple:"#999",flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{w.map(e=>e.name.split(" ")[0]).join(", ")}</span>
+            {i===wIdx&&<span style={{fontSize:11,background:P.purple,color:"#fff",padding:"2px 8px",borderRadius:10,flexShrink:0}}>next</span>}
+          </div>
+        ))}
+      </>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+  </script>
+</body>
+</html>
